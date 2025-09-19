@@ -30,7 +30,7 @@ const registerUser = asyncHandler(async (req, res) => {
     const user = await User.create({
         name,
         email,
-        password: hashedPassword,
+        passwordHash: hashedPassword,
     });
 
     if (user) {
@@ -52,19 +52,37 @@ const registerUser = asyncHandler(async (req, res) => {
 const loginUser = asyncHandler(async (req, res) => {
     const { email, password } = req.body;
 
-    // Check for user email
-    const user = await User.findOne({ email });
-
-    if (user && (await bcrypt.compare(password, user.password))) {
-        res.json({
-            _id: user.id,
-            name: user.name,
-            email: user.email,
-            token: generateToken(user._id),
-        });
-    } else {
+    if (!email || !password) {
         res.status(400);
-        throw new Error("Invalid credentials");
+        throw new Error("Please provide both email and password");
+    }
+
+    try {
+        // Check for user email
+        const user = await User.findOne({ email }).select('+passwordHash');
+
+        console.log('Attempting login for email:', email);
+        console.log('Provided password:', password);
+        console.log('Found user:', user ? user.email : 'No user found');
+        console.log('Stored hashed password:', user ? user.passwordHash : 'N/A');
+
+        if (user && (await bcrypt.compare(password, user.passwordHash))) {
+            console.log('Password comparison successful.');
+            res.json({
+                _id: user.id,
+                name: user.name,
+                email: user.email,
+                token: generateToken(user._id),
+            });
+        } else {
+            console.log('Password comparison failed or user not found.');
+            res.status(400);
+            throw new Error("Invalid credentials");
+        }
+    } catch (error) {
+        console.error('Error during login:', error);
+        res.status(500);
+        throw new Error("Server error during login");
     }
 });
 
@@ -75,7 +93,20 @@ const generateToken = (id) => {
     });
 };
 
+
+const getCaregiver = asyncHandler(async (req, res) => {
+    const caregiver = await User.findById(req.user.id);
+
+    if (!caregiver) {
+        res.status(401);
+        throw new Error("Caregiver not found");
+    }
+
+    res.status(200).json(caregiver);
+});
+
 module.exports = {
     registerUser,
     loginUser,
+    getCaregiver,
 };
